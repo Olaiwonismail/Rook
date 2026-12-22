@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["contracts/*", "tests"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+soroban-sdk = "30.0.0"
+# The published 0.8.0 targets SDK 28; ML-DSA needs SDK 30, so pin a main commit.
+stellar-accounts = { git = "https://github.com/OpenZeppelin/stellar-contracts", rev = "bb10b0a51dd331e6cacb6adf7bf87b706e413a12" }
+rook-types = { path = "contracts/types" }
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+# Tests sign with ML-DSA and hash chains, which crawl without optimisation.
+[profile.dev]
+opt-level = 2

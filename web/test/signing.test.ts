@@ -3,6 +3,7 @@ import { Address, StrKey } from "@stellar/stellar-sdk/base";
 import { expect, test } from "vitest";
 import { fromHex, toHex } from "../src/core/bytes";
 import { cardCode, cardQr, readCardCode, readCardQr } from "../src/core/card";
+import { formatAmount, parseAmount } from "../src/core/money";
 import { orderDigest, type Keys, type Order } from "../src/core/orders";
 import { otsKey, otsPublicKey, otsSign } from "../src/core/ots";
 import { spendingKey } from "../src/core/spending";
@@ -73,4 +74,17 @@ test("a mistyped card is caught", () => {
   expect(() => readCardCode(card.account, code.slice(1))).toThrow("56 characters");
   expect(() => readCardCode(contract(3), code)).toThrow("doesn’t match");
   expect(() => readCardQr("https://example.com")).toThrow("not a Rook");
+});
+
+test("amounts are read and written exactly", () => {
+  expect(parseAmount("1,250.5")).toBe(12_505_000_000n);
+  expect(parseAmount("0.0000001")).toBe(1n);
+  expect(parseAmount(".5")).toBe(5_000_000n);
+  for (const bad of ["", ".", "-1", "1e3", "1.00000001", "abc", "1.2.3"]) {
+    expect(parseAmount(bad), bad).toBeNull();
+  }
+  expect(formatAmount(12_505_000_000n)).toBe("1,250.50");
+  expect(formatAmount(1n)).toBe("0.0000001");
+  expect(formatAmount(0n)).toBe("0.00");
+  expect(formatAmount(10_012_300_000n)).toBe("1,001.23");
 });

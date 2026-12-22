@@ -11,10 +11,10 @@ export function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 }
 
 export const sha256 = (...parts: Uint8Array[]) => nobleSha256(concat(...parts));
-export const text = (s: string) => new TextEncoder().encode(s);
+export const text = (s: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(s);
 export const toHex = (b: Uint8Array) =>
   Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-export const fromHex = (s: string) =>
+export const fromHex = (s: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));
 export const equal = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((x, i) => x === b[i]);

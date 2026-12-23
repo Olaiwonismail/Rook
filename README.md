@@ -22,6 +22,7 @@ Not audited. Testnet only.
 | `contracts/factory` | Creates an account and its rules in one transaction |
 | `contracts/ots-verifier` | Checks backup keys (LMOTS_SHA256_N32_W4, RFC 8554) |
 | `contracts/ml-dsa-verifier` | Checks the spending key with the Protocol 30 host function |
+| `contracts/test-faucet` | Testnet only: gives an account 1,000 test USDC |
 | `contracts/types` | Shared types, and the exact bytes the keys sign |
 | `tests` | Scenario tests with real signatures and no mocked auth |
 
@@ -55,6 +56,26 @@ cargo test -p rook-tests        # faster: contracts run natively, no wasm needed
 ./scripts/deploy-testnet.sh     # deploy, and write deployments/testnet.env
 ./scripts/smoke-testnet.sh      # freeze, take over and beat a thief on testnet
 ```
+
+## Wallet
+
+`web` is a wallet that makes the keys in the browser, prints the two backup
+cards, pays, and shows the queue. It reads `deployments/testnet.env`.
+
+```sh
+cd web
+npm install
+npm run dev                     # the wallet, at http://localhost:5173
+npm test                        # signers and order bytes against the Rust ones
+npm run test:testnet            # pay, queue, cancel, freeze and take over, live
+```
+
+- `src/core` has the signers and transactions, with no interface code in it.
+- A card holds the account address and a 32-byte seed, as a QR code and as 56
+  typed characters with a checksum. Seeds are never stored in the browser.
+- The spending key is stored in the browser **unencrypted**. That is only
+  acceptable on testnet.
+- `test/fixture.json` comes from `cargo run -p rook-tests --example sign fixture`.
 
 ## Costs
 

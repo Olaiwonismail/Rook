@@ -2,6 +2,7 @@
 import { rpc } from "@stellar/stellar-sdk";
 import {
   Account,
+  Address,
   authorizeEntry,
   BASE_FEE,
   Contract,
@@ -10,7 +11,7 @@ import {
   scValToNative,
   StrKey,
   TransactionBuilder,
-  type xdr,
+  xdr,
 } from "@stellar/stellar-sdk/base";
 import { contracts, network } from "./config";
 import { accountSignature } from "./orders";
@@ -19,6 +20,7 @@ export const server = new rpc.Server(network.rpc);
 
 /** Ledgers an account signature stays valid: about 5 minutes. */
 const SIGNATURE_LEDGERS = 60;
+const RELAYER_TIMEOUT_MS = 30_000;
 
 /** Mirrors `RookError` in `contracts/rook/src/lib.rs`. */
 const REASONS: Record<number, string> = {
@@ -85,10 +87,12 @@ const build = (source: Account, op: xdr.Operation) =>
     .setTimeout(120)
     .build();
 
+/** A made-up source. Simulating needs one, but it doesn't have to exist. */
+const nobody = () => new Account(Keypair.random().publicKey(), "0");
+
 /** Runs a call without sending it, and returns what it would return. */
 export async function read<T>({ contract, method, args }: Call): Promise<T> {
-  const nobody = new Account(Keypair.random().publicKey(), "0");
-  const sim = await simulate(build(nobody, new Contract(contract).call(method, ...args)));
+  const sim = await simulate(build(nobody(), new Contract(contract).call(method, ...args)));
   return scValToNative(sim.result!.retval) as T;
 }
 
@@ -98,24 +102,76 @@ export interface Authorization {
   sign: ((digest: Uint8Array) => Uint8Array) | null;
 }
 
-/** Sends a call. `payer` covers the fee and has no power over the account. */
-export async function send<T>(
-  payer: Keypair,
-  { contract, method, args }: Call,
-  as?: Authorization,
-): Promise<T> {
-  const source = await server.getAccount(payer.publicKey());
-  const sequence = source.sequenceNumber();
-  const fresh = () => new Account(payer.publicKey(), sequence);
-  const operation = (auth: xdr.SorobanAuthorizationEntry[] = []) =>
-    Operation.invokeContractFunction({ contract, function: method, args, auth });
+/** A call and the authorizations it carries. Anyone can pay to send it. */
+interface Signed {
+  func: xdr.HostFunction;
+  auth: xdr.SorobanAuthorizationEntry[];
+}
 
-  let tx = build(fresh(), operation());
-  let sim = await simulate(tx);
+const invoke = ({ func, auth }: Signed) => Operation.invokeHostFunction({ func, auth });
+
+/** The relayer could not be reached or could not reach the network. */
+class RelayerDown extends Error {}
+
+async function viaRelayer({ func, auth }: Signed): Promise<string> {
+  const body = JSON.stringify({
+    func: func.toXdr("base64"),
+    auth: auth.map((entry) => entry.toXdr("base64")),
+  });
+  let response: Response;
+  try {
+    response = await fetch(network.relayer, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      signal: AbortSignal.timeout(RELAYER_TIMEOUT_MS),
+    });
+  } catch (cause) {
+    throw new RelayerDown("no answer", { cause });
+  }
+  const answer = (await response.json().catch(() => ({}))) as { hash?: string; error?: string };
+  if (response.ok && answer.hash) return answer.hash;
+  // 429 too: a busy or limited relayer must never be what stops a freeze.
+  if (response.ok || response.status >= 500 || response.status === 429 || !answer.error) {
+    throw new RelayerDown(answer.error ?? `status ${response.status}`);
+  }
+  throw new Error(answer.error);
+}
+
+/**
+ * Sends with a new fee key from the test network's faucet. It has no power over
+ * the account: it only pays the fee, as the relayer would.
+ */
+async function directly(signed: Signed): Promise<string> {
+  const payer = Keypair.random();
+  await server.fundAddress(payer.publicKey());
+  const tx = build(await server.getAccount(payer.publicKey()), invoke(signed));
+  const ready = rpc.assembleTransaction(tx, await simulate(tx)).build();
+  ready.sign(payer);
+  const sent = await server.sendTransaction(ready);
+  if (sent.status !== "PENDING") {
+    throw new Error("The network didn’t accept the transaction. Try again in a moment.", {
+      cause: sent,
+    });
+  }
+  return sent.hash;
+}
+
+/** Sends a call and waits for it to land. */
+export async function send<T>({ contract, method, args }: Call, as?: Authorization): Promise<T> {
+  const func = xdr.HostFunction.hostFunctionTypeInvokeContract(
+    new xdr.InvokeContractArgs({
+      contractAddress: new Address(contract).toScAddress(),
+      functionName: method,
+      args,
+    }),
+  );
+  let auth: xdr.SorobanAuthorizationEntry[] = [];
+  const sim = await simulate(build(nobody(), invoke({ func, auth })));
 
   if (as) {
     const expires = sim.latestLedger + SIGNATURE_LEDGERS;
-    const auth = await Promise.all(
+    auth = await Promise.all(
       (sim.result?.auth ?? []).map((entry) =>
         authorizeEntry(
           entry,
@@ -129,21 +185,20 @@ export async function send<T>(
         ),
       ),
     );
-    // Simulate again with the signature, so the account's own checks run and
-    // their cost is included.
-    tx = build(fresh(), operation(auth));
-    sim = await simulate(tx);
+    // Simulate again with the signature, so the account's own checks run here
+    // and a refusal can say why.
+    await simulate(build(nobody(), invoke({ func, auth })));
   }
 
-  const ready = rpc.assembleTransaction(tx, sim).build();
-  ready.sign(payer);
-  const sent = await server.sendTransaction(ready);
-  if (sent.status !== "PENDING") {
-    throw new Error("The network didn’t accept the transaction. Try again in a moment.", {
-      cause: sent,
-    });
+  const hash = await viaRelayer({ func, auth }).catch((error) => {
+    if (!(error instanceof RelayerDown)) throw error;
+    console.warn("Relayer unavailable, sending directly:", error.message);
+    return directly({ func, auth });
+  });
+  const done = await server.pollTransaction(hash, { attempts: 30 });
+  if (done.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    throw new Error("The network hasn’t confirmed this yet. Check again in a minute.");
   }
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     throw new Error("The transaction failed after it was sent. Nothing changed.", { cause: done });
   }

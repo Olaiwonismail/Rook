@@ -14,6 +14,8 @@ export const contracts = {
 export const network = {
   passphrase: "Test SDF Network ; September 2015",
   rpc: "https://soroban-testnet.stellar.org",
+  /** Pays the fees. On the dev server, Vite passes this on to `relayer/`. */
+  relayer: import.meta.env.VITE_RELAYER_URL ?? "/relay",
 };
 
 /** The token has 7 decimal places. */

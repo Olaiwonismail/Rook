@@ -89,6 +89,7 @@ export interface Choices {
 /** A wallet that isn't created yet, and the two seeds to print. */
 export interface Draft {
   wallet: Wallet;
+  key: SpendingKey;
   backupSeeds: [Uint8Array, Uint8Array];
 }
 
@@ -96,8 +97,9 @@ export interface Draft {
 export async function draftWallet({ password, ...rules }: Choices): Promise<Draft> {
   const spendSeed = randomSeed();
   const backupSeeds: [Uint8Array, Uint8Array] = [randomSeed(), randomSeed()];
+  const key = spendingKey(spendSeed);
   const setup: rook.Setup = {
-    spendKeyHash: spendingKey(spendSeed).hash,
+    spendKeyHash: key.hash,
     backups: [otsPublicKey(otsKey(backupSeeds[0])), otsPublicKey(otsKey(backupSeeds[1]))],
     ...rules,
     salt: randomSeed(),
@@ -105,6 +107,7 @@ export async function draftWallet({ password, ...rules }: Choices): Promise<Draf
   const account = await rook.addressFor(setup);
   return {
     backupSeeds,
+    key,
     wallet: {
       ...(await lockSpendingKey(account, spendSeed, password)),
       pending: {

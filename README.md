@@ -57,12 +57,13 @@ cargo test -p rook-tests        # faster: contracts run natively, no wasm needed
 ./scripts/smoke-testnet.sh      # freeze, take over and beat a thief on testnet
 ```
 
-## Wallet and panic page
+## Wallet, panic page and demo
 
-`web` has two pages. `/` is the wallet: it makes the keys, prints the two
-backup cards, pays, and shows the queue. `/panic/` opens on any phone with no
-login: scan a backup card to freeze the account and move it to a new key. Both
-read `deployments/testnet.env`.
+`web` has three pages. `/` is the wallet: it makes the keys, prints the two
+backup cards, pays, shows the queue, and replaces the cards. `/panic/` opens on any phone with no
+login: scan a backup card to freeze the account and move it to a new key.
+`/take/` is a public demo that gives each visitor the spending key to a fresh
+account holding 1,000 test USDC. All three read `deployments/testnet.env`.
 
 ```sh
 (cd relayer && npm install && npm start)    # pays the fees, on port 8787
@@ -72,17 +73,24 @@ read `deployments/testnet.env`.
 ```sh
 cd web
 npm test                        # signers against the Rust ones, and encryption
-npm run test:testnet            # pay, queue, cancel, freeze and take over, live
+npm run test:testnet            # pay, queue, freeze, take over, stop a thief, live
 ```
 
 - **The spending key** is stored encrypted with a password (PBKDF2, then
   AES-256-GCM). It is only readable in memory, while the wallet is unlocked.
 - **A card** holds the account address and a 32-byte seed, as a QR code and as
-  56 typed characters with a checksum. The wallet never stores these seeds.
+  56 typed characters with a checksum. Seeds made to replace a used card are
+  kept, encrypted, until you confirm the printed copy. Then they are deleted.
 - **Freezing doesn't wait for a password.** Until one is chosen, the new keys
   are encrypted with a key that the browser holds and scripts can't read out.
-- **The panic page signs once.** It saves the signed order before sending it,
-  and trying again resends that copy.
+- **A card signs once.** The signed order is saved before it is sent, and trying
+  again resends that copy. A browser also refuses to sign twice with one card.
+- **A stolen card can be stopped.** If a thief starts a takeover with one card,
+  the wallet stops it with the spending key and the other card. The same screen
+  replaces a lost card. Both old cards stop working and two new ones are printed.
+- **The demo's keys all sit in the visitor's tab**, backup cards included, since
+  the visitor plays both thief and owner. It waits 10 minutes before a queued
+  payment and 1 minute before a takeover.
 - The camera needs HTTPS, except on `localhost`.
 - `src/core` has the signers and transactions, with no interface code in it.
 - `test/fixture.json` comes from `cargo run -p rook-tests --example sign fixture`.

@@ -110,6 +110,9 @@ interface Signed {
 
 const invoke = ({ func, auth }: Signed) => Operation.invokeHostFunction({ func, auth });
 
+/** How the relayer says that sending this call again won't help. */
+const REFUSALS = [400, 403, 413, 422];
+
 /** The relayer could not be reached or could not reach the network. */
 class RelayerDown extends Error {}
 
@@ -129,13 +132,14 @@ async function viaRelayer({ func, auth }: Signed): Promise<string> {
   } catch (cause) {
     throw new RelayerDown("no answer", { cause });
   }
-  const answer = (await response.json().catch(() => ({}))) as { hash?: string; error?: string };
+  const answer = (await response.json().catch(() => ({}))) as { hash?: string; error?: unknown };
   if (response.ok && answer.hash) return answer.hash;
-  // 429 too: a busy or limited relayer must never be what stops a freeze.
-  if (response.ok || response.status >= 500 || response.status === 429 || !answer.error) {
-    throw new RelayerDown(answer.error ?? `status ${response.status}`);
+  // Only the relayer's own refusals are final. A busy or limited relayer, or a
+  // host that has no relayer at all, must never be what stops a freeze.
+  if (REFUSALS.includes(response.status) && typeof answer.error === "string") {
+    throw new Error(answer.error);
   }
-  throw new Error(answer.error);
+  throw new RelayerDown(`status ${response.status}`);
 }
 
 /**

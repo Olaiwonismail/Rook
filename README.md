@@ -142,4 +142,9 @@ Measured on the wasm in local tests. One transaction may use 400M instructions.
   cannot also sign to beat a thief who holds the other one.
 - **The queue delay is part of your safety margin.** A thief with the spending
   key can queue the whole balance. You must freeze before that wait ends.
+
+## Licence
+
+[MIT](LICENSE)
+
 # Rook

@@ -1,11 +1,13 @@
 /** Encrypts secrets before they are stored, with AES-256-GCM. */
-import { scryptAsync } from "@noble/hashes/scrypt.js";
 import { fromHex, text, toHex } from "./bytes";
 
 export const MIN_PASSWORD = 10;
 
-/** OWASP's setting for scrypt in 64 MB, which older phones can still manage. */
-const SCRYPT = { N: 2 ** 16, r: 8, p: 2, dkLen: 32 };
+/**
+ * PBKDF2 rounds. OWASP asks for at least 600,000. This runs natively in the
+ * browser, where scrypt in JavaScript took seconds to unlock.
+ */
+const ROUNDS = 1_000_000;
 
 export interface Sealed {
   iv: string;
@@ -39,9 +41,16 @@ export async function unseal(key: CryptoKey, sealed: Sealed, label: string) {
   return new Uint8Array(await crypto.subtle.decrypt(box, key, fromHex(sealed.data)));
 }
 
-async function passwordKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
-  const raw = await scryptAsync(password.normalize("NFKC"), salt, SCRYPT);
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+async function passwordKey(password: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  const typed = text(password.normalize("NFKC"));
+  const raw = await crypto.subtle.importKey("raw", typed, "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: ROUNDS },
+    raw,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
 }
 
 export async function lock(

@@ -175,6 +175,7 @@ section,
     grid-template-columns: 1fr 1fr;
   }
   .money,
+  .proof,
   .frozen-note {
     grid-column: 1 / -1;
   }
@@ -331,7 +332,13 @@ button.primary:active {
   background: var(--accent-hover);
 }
 
+/* Edge adds its own eye, next to “Show password”. */
+::-ms-reveal {
+  display: none;
+}
+
 button.quiet {
+  padding-inline: 0;
   border-color: transparent;
   background: transparent;
   text-decoration: underline;
@@ -413,6 +420,45 @@ button:disabled {
 
 .frozen-note {
   max-width: 40rem;
+}
+
+/* The public demo page */
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.log {
+  display: grid;
+  gap: var(--s3);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+details[open] {
+  display: grid;
+  gap: var(--s3);
+}
+
+details .qr {
+  margin: var(--s4) 0;
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd + dt {
+  margin-top: var(--s3);
 }
 
 /* Backup cards: always black on white, on screen and on paper. */

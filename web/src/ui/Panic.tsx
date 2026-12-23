@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { readCardCode, type Card } from "../core/card";
+import type { Card } from "../core/card";
 import { formatAmount } from "../core/money";
 import { otsKey } from "../core/ots";
 import * as rook from "../core/rook";
@@ -20,7 +20,6 @@ import { Cards } from "./Cards";
 import {
   cardName,
   duration,
-  Field,
   messageOf,
   PasswordField,
   Problem,
@@ -30,7 +29,7 @@ import {
   useFrozenLook,
   when,
 } from "./parts";
-import { Scanner } from "./Scanner";
+import { ReadCard } from "./ReadCard";
 import { Shell } from "./Shell";
 
 const REFRESH_MS = 5_000;
@@ -72,68 +71,16 @@ export function Panic() {
   } else if (card) {
     screen = <Ready card={card} onTakeover={setTakeover} onBack={() => setCard(null)} />;
   } else {
-    screen = <ReadCard onCard={setCard} />;
-  }
-  return <Shell link={["/", "Open the wallet"]}>{screen}</Shell>;
-}
-
-function ReadCard({ onCard }: { onCard: (card: Card) => void }) {
-  const [scanning, setScanning] = useState(false);
-  const [account, setAccount] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    try {
-      onCard(readCardCode(account.replace(/\s/g, "").toUpperCase(), code));
-    } catch (caught) {
-      setError(messageOf(caught));
-    }
-  }
-
-  return (
-    <div className="split">
-      <section>
-        <h1>Freeze your account with a backup card</h1>
+    screen = (
+      <ReadCard title="Freeze your account with a backup card" onCard={setCard}>
         <p>
           Scan either card. You’ll see which account it belongs to first, and nothing is frozen
           until you say so.
         </p>
-        {scanning ? (
-          <Scanner onCard={onCard} onClose={() => setScanning(false)} />
-        ) : (
-          <button className="primary" onClick={() => setScanning(true)}>
-            Scan the card
-          </button>
-        )}
-      </section>
-      <form onSubmit={submit} noValidate>
-        <h2>Or type it in</h2>
-        <Field
-          label="Account"
-          className="mono"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          value={account}
-          onChange={(e) => setAccount(e.target.value)}
-        />
-        <Field
-          label="Card code"
-          hint="56 characters. Spaces and small letters are fine."
-          className="mono"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <Problem>{error}</Problem>
-        <button>Check the card</button>
-      </form>
-    </div>
-  );
+      </ReadCard>
+    );
+  }
+  return <Shell link={["/", "Open the wallet"]}>{screen}</Shell>;
 }
 
 /** Loads an account and keeps it fresh. */
@@ -439,6 +386,7 @@ function ReplaceCard({ takeover, onChange }: StepProps) {
     <Cards
       account={takeover.account}
       cards={[{ name, seed }]}
+      heading="h2"
       title={`Print your new card ${name}`}
       intro={`It replaces the one you just used, which won’t work again, so destroy that one. Card ${name === "A" ? "B" : "A"} stays the same.`}
       action="The card is right"

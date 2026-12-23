@@ -3,16 +3,16 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toHex } from "../core/bytes";
 import { contracts } from "../core/config";
 import { formatAmount, parseAmount } from "../core/money";
+import { savedRenewal } from "../core/renewal";
 import * as rook from "../core/rook";
 import type { SpendingKey } from "../core/spending";
 import { savedTakeovers } from "../core/takeover";
-import { unlockSpendingKey, type Wallet } from "../core/wallet";
+import type { Wallet } from "../core/wallet";
 import {
   cardName,
   duration,
   Field,
   messageOf,
-  PasswordField,
   Problem,
   shorten,
   useAction,
@@ -20,6 +20,8 @@ import {
   useFrozenLook,
   when,
 } from "./parts";
+import { Renew } from "./Renew";
+import { Unlock } from "./Unlock";
 
 const REFRESH_MS = 10_000;
 
@@ -58,6 +60,7 @@ export function Home({
   const { account } = wallet;
   const [view, setView] = useState<View | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
+  const [renewing, setRenewing] = useState(() => savedRenewal(account) !== null);
 
   const refresh = useCallback(async () => {
     try {
@@ -91,6 +94,19 @@ export function Home({
     );
   }
 
+  if (renewing) {
+    return (
+      <Renew
+        wallet={wallet}
+        spendingKey={spendingKey}
+        onKey={onKey}
+        state={view.state}
+        refresh={refresh}
+        onClose={() => setRenewing(false)}
+      />
+    );
+  }
+
   const inCharge = toHex(new Uint8Array(view.state.keys.spend.key)) === wallet.keyHash;
   return (
     <div className="home">
@@ -109,7 +125,7 @@ export function Home({
       </section>
 
       {view.state.status[0] === "Frozen" ? (
-        <Frozen wallet={wallet} takeover={view.state.status[1]} refresh={refresh} />
+        <Frozen takeover={view.state.status[1]} onStop={() => setRenewing(true)} />
       ) : inCharge ? (
         <>
           {spendingKey ? (
@@ -121,9 +137,14 @@ export function Home({
               onLock={() => onKey(null)}
             />
           ) : (
-            <Unlock wallet={wallet} onKey={onKey} />
+            <Unlock title="Unlock to send" wallet={wallet} onKey={onKey} />
           )}
           <Queue wallet={wallet} spendingKey={spendingKey} view={view} refresh={refresh} />
+          <section>
+            <h2>Lost a card, or had one stolen?</h2>
+            <p>Replace both cards with the one you still have, and the old ones stop working.</p>
+            <button onClick={() => setRenewing(true)}>Replace the cards</button>
+          </section>
         </>
       ) : (
         <section>
@@ -161,32 +182,6 @@ function Accounts({
         <button onClick={() => onSwitch(null)}>Add an account</button>
       </div>
     </section>
-  );
-}
-
-function Unlock({ wallet, onKey }: { wallet: Wallet; onKey: (key: SpendingKey) => void }) {
-  const [password, setPassword] = useState("");
-  const { busy, error, run } = useAction();
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (password) void run("unlock", async () => onKey(await unlockSpendingKey(wallet, password)));
-  }
-  return (
-    <form className="send" onSubmit={submit} noValidate>
-      <h2>Unlock to send</h2>
-      <PasswordField
-        label="Password"
-        error={error}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      <button className="primary" disabled={busy !== null}>
-        {busy ? "Unlocking…" : "Unlock"}
-      </button>
-      <p className="hint">
-        Forgotten it? <a href="/panic/">Use a backup card</a> to move the account to a new key.
-      </p>
-    </form>
   );
 }
 
@@ -400,16 +395,7 @@ function Queue({
   );
 }
 
-function Frozen({
-  wallet,
-  takeover,
-  refresh,
-}: {
-  wallet: Wallet;
-  takeover: rook.Takeover;
-  refresh: () => Promise<void>;
-}) {
-  const { busy, error, run } = useAction();
+function Frozen({ takeover, onStop }: { takeover: rook.Takeover; onStop: () => void }) {
   const left = useCountdown()(takeover.ready_at);
   const startedHere = savedTakeovers().some(
     (saved) => saved.spendHash === toHex(new Uint8Array(takeover.spend.key)),
@@ -421,30 +407,28 @@ function Frozen({
         Backup card {cardName(takeover.slot)} was used. Nothing can be paid, and the waiting
         payments were dropped.
       </p>
-      {startedHere && (
+      <p>
+        {left > 0 ? (
+          <>
+            A new key takes over in <strong className="readout">{duration(left)}</strong>, on{" "}
+            {when(takeover.ready_at)}.
+          </>
+        ) : (
+          "The wait is over, so a new key can take charge at any moment."
+        )}
+      </p>
+      {startedHere ? (
         <a className="button" href="/panic/">
           Continue your takeover
         </a>
-      )}
-      {left > 0 ? (
-        <p>
-          The new key takes over in <strong className="readout">{duration(left)}</strong>, on{" "}
-          {when(takeover.ready_at)}.
-        </p>
       ) : (
         <>
-          <p>The wait is over, so the new key can take charge.</p>
-          <Problem>{error}</Problem>
-          <button
-            disabled={busy !== null}
-            onClick={() =>
-              void run("finish", async () => {
-                await rook.finishTakeover(wallet.account);
-                await refresh();
-              })
-            }
-          >
-            {busy ? "Finishing…" : "Finish the takeover"}
+          <p>
+            If that was you, finish on the device you used the card with. If it wasn’t, stop it with
+            card {cardName(1 - takeover.slot)} before the new key takes over.
+          </p>
+          <button className="primary" onClick={onStop}>
+            Stop the takeover
           </button>
         </>
       )}

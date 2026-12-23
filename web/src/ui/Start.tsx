@@ -54,6 +54,9 @@ export function Start({
           The thief can’t cancel that, because stopping a card takes two keys and they only have
           one.
         </p>
+        <p>
+          Not convinced? <a href="/take/">Try to rob one of ours</a>.
+        </p>
         {accounts.length > 0 && (
           <div className="narrow">
             <h2>Already on this device</h2>

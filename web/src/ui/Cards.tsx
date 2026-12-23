@@ -46,6 +46,7 @@ export function Cards({
   action,
   onChecked,
   onBack,
+  heading: Heading = "h1",
 }: {
   account: string;
   cards: NewCard[];
@@ -54,6 +55,8 @@ export function Cards({
   action: string;
   onChecked: () => void;
   onBack?: () => void;
+  /** "h2" when the page already has a main heading. */
+  heading?: "h1" | "h2";
 }) {
   const [printed, setPrinted] = useState(false);
   const [typed, setTyped] = useState(cards.map(() => ""));
@@ -80,7 +83,7 @@ export function Cards({
   return (
     <div className="cards-page">
       <div className="screen-only narrow">
-        <h1>{title}</h1>
+        <Heading>{title}</Heading>
         <p>{intro}</p>
         <div className="actions">
           <button

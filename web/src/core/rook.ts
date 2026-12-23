@@ -3,9 +3,11 @@ import { xdr } from "@stellar/stellar-sdk/base";
 import { read, send, type Authorization } from "./chain";
 import { contracts } from "./config";
 import {
+  actionVal,
   address,
   bytes,
   i128,
+  keysVal,
   orderDigest,
   spendKeyVal,
   struct,
@@ -13,6 +15,8 @@ import {
   u32,
   u64,
   vec,
+  type Action,
+  type Keys,
   type SpendKey,
 } from "./orders";
 import { otsPublicKey, otsSign, type OtsKey } from "./ots";
@@ -163,6 +167,46 @@ export function startTakeover({ account, slot, spend, nextBackup, signature }: S
     ]),
   );
 }
+
+export interface TwoKeyOrder {
+  account: string;
+  /** The card that signs. It is used up, so `next` must replace it. */
+  slot: number;
+  action: Action;
+  next: Keys;
+}
+
+export interface SignedTwoKeyOrder extends TwoKeyOrder {
+  spendSignature: Uint8Array;
+  backupSignature: Uint8Array;
+}
+
+/** Signs with both keys. As with a takeover, this uses up the backup. */
+export function signTwoKeys(
+  backup: OtsKey,
+  key: SpendingKey,
+  order: TwoKeyOrder,
+): SignedTwoKeyOrder {
+  const digest = orderDigest(order.account, { type: "TwoKeys", ...order });
+  return {
+    ...order,
+    spendSignature: key.sign(digest),
+    backupSignature: otsSign(backup, digest),
+  };
+}
+
+/** Carries out a two-key order, and beats any pending takeover. */
+export const sendTwoKeys = (order: SignedTwoKeyOrder) =>
+  send<void>(
+    rook("two_keys", [
+      address(order.account),
+      actionVal(order.action),
+      keysVal(order.next),
+      u32(order.slot),
+      bytes(order.spendSignature),
+      bytes(order.backupSignature),
+    ]),
+  );
 
 /** Which slot a backup is in, or -1 if the account no longer uses it. */
 export function slotOf(state: AccountState, backup: OtsKey): number {

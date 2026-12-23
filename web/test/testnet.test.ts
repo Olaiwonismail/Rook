@@ -60,6 +60,45 @@ describe.concurrent("on testnet", () => {
     expect((await rook.getState(account)).queue).toEqual([]);
   });
 
+  test("a thief with one card loses to the other two keys", async () => {
+    const { key, backups, account } = await newAccount();
+    const theirs = spendingKey(randomSeed());
+    await rook.startTakeover(
+      rook.signTakeover(backups[0], {
+        account,
+        slot: 0,
+        spend: mlDsa(theirs.hash),
+        nextBackup: otsPublicKey(otsKey(randomSeed())),
+      }),
+    );
+    const fresh = [otsKey(randomSeed()), otsKey(randomSeed())] as const;
+    const order: rook.TwoKeyOrder = {
+      account,
+      slot: 1,
+      action: { type: "Rotate" },
+      next: {
+        spend: mlDsa(key.hash),
+        backups: [otsPublicKey(fresh[0]), otsPublicKey(fresh[1])],
+      },
+    };
+    // One key is not enough, whichever one it is.
+    await expect(
+      rook.sendTwoKeys(rook.signTwoKeys(otsKey(randomSeed()), key, order)),
+    ).rejects.toMatchObject({ code: 11 });
+    const good = rook.signTwoKeys(backups[1], key, order);
+    const forged = rook.signTwoKeys(backups[1], theirs, order).spendSignature;
+    await expect(rook.sendTwoKeys({ ...good, spendSignature: forged })).rejects.toMatchObject({
+      code: 11,
+    });
+
+    await rook.sendTwoKeys(good);
+    const state = await rook.getState(account);
+    expect(state.status[0]).toBe("Normal");
+    expect([rook.slotOf(state, fresh[0]), rook.slotOf(state, fresh[1])]).toEqual([0, 1]);
+    expect([rook.slotOf(state, backups[0]), rook.slotOf(state, backups[1])]).toEqual([-1, -1]);
+    await rook.pay(account, key, shop, usd(1));
+  });
+
   test("taking the account back from a thief", async () => {
     const { key: stolen, backups, account } = await newAccount();
     await rook.queuePayment(account, stolen, shop, usd(1000));

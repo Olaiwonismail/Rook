@@ -15,6 +15,6 @@ export default defineConfig({
   plugins: [react()],
   define: { __DEPLOYMENT__: JSON.stringify(ids) },
   server: { proxy: { "/relay": "http://localhost:8787" } },
-  build: { rollupOptions: { input: ["index.html", "panic/index.html"] } },
+  build: { rollupOptions: { input: ["index.html", "panic/index.html", "take/index.html"] } },
   test: { testTimeout: 180_000 },
 });

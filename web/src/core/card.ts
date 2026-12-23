@@ -59,16 +59,11 @@ export function cardCode(card: Card): string[] {
 }
 
 /** What the QR holds. */
-export const cardQr = (card: Card) =>
-  [PREFIX, card.account, cardCode(card).join("")].join(":");
+export const cardQr = (card: Card) => [PREFIX, card.account, cardCode(card).join("")].join(":");
 
 /** Reads a typed code. The account is printed on the card too. */
 export function readCardCode(account: string, typed: string): Card {
-  const code = typed
-    .toUpperCase()
-    .replace(/[\s-]/g, "")
-    .replace(/O/g, "0")
-    .replace(/[IL]/g, "1");
+  const code = typed.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   if (code.length !== 56) {
     throw new Error(`A card code has 56 characters. This one has ${code.length}.`);
   }

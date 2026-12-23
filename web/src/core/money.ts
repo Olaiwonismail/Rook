@@ -10,6 +10,9 @@ export function parseAmount(typed: string): bigint | null {
 /** Writes an amount with cents, or more places if it has them. */
 export function formatAmount(amount: bigint): string {
   const whole = (amount / UNIT).toLocaleString("en-US");
-  const fraction = (amount % UNIT).toString().padStart(7, "0").replace(/0{1,5}$/, "");
+  const fraction = (amount % UNIT)
+    .toString()
+    .padStart(7, "0")
+    .replace(/0{1,5}$/, "");
   return `${whole}.${fraction}`;
 }

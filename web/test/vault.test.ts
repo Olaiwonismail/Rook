@@ -27,7 +27,10 @@ test("a stored wallet holds no readable key", async () => {
 
 test("locking the same key twice gives different bytes", async () => {
   const seed = randomSeed();
-  const [a, b] = await Promise.all([lock("same password", seed, "x"), lock("same password", seed, "x")]);
+  const [a, b] = await Promise.all([
+    lock("same password", seed, "x"),
+    lock("same password", seed, "x"),
+  ]);
   expect(a.salt).not.toBe(b.salt);
   expect(a.data).not.toBe(b.data);
 });

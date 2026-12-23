@@ -75,7 +75,7 @@ npm test                        # signers against the Rust ones, and encryption
 npm run test:testnet            # pay, queue, cancel, freeze and take over, live
 ```
 
-- **The spending key** is stored encrypted with a password (scrypt, then
+- **The spending key** is stored encrypted with a password (PBKDF2, then
   AES-256-GCM). It is only readable in memory, while the wallet is unlocked.
 - **A card** holds the account address and a 32-byte seed, as a QR code and as
   56 typed characters with a checksum. The wallet never stores these seeds.

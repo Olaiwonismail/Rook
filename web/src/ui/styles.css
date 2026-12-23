@@ -1,0 +1,442 @@
+/* Reads like a cockpit placard: one state, never in doubt, legible under
+   stress. B612 was drawn for Airbus cockpit screens. */
+:root {
+  --bg: #eef3f6;
+  --surface: #ffffff;
+  --text: #10222e;
+  --text-muted: #46596a;
+  --line: #75899a;
+  --accent: #00635a;
+  --accent-hover: #004d46;
+  --on-accent: #ffffff;
+  --danger: #a80f3a;
+  --readout: #10222e;
+  --on-readout: #e3f1f8;
+
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s6: 1.5rem;
+  --s8: 2rem;
+  --s12: 3rem;
+  --s16: 4rem;
+
+  --small: 0.875rem;
+  --body: 1.0625rem;
+  --h2: 1.375rem;
+  --h1: clamp(1.875rem, 1.4rem + 2vw, 2.75rem);
+  --figure: clamp(2.5rem, 1.6rem + 4vw, 4rem);
+  --mono: "B612 Mono", ui-monospace, monospace;
+
+  color-scheme: light;
+}
+
+/* A frozen account turns the whole wallet cold and dark. */
+:root.frozen {
+  --bg: #0c1c28;
+  --surface: #17303f;
+  --text: #e3f1f8;
+  --text-muted: #a5bfcf;
+  --line: #6f8fa3;
+  --accent: #a9e0f7;
+  --accent-hover: #d0effb;
+  --on-accent: #0c1c28;
+  --danger: #ffa3b8;
+  --readout: #e3f1f8;
+  --on-readout: #0c1c28;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--body) / 1.5 "B612", system-ui, sans-serif;
+  transition: background-color 300ms ease, color 300ms ease;
+}
+
+::selection {
+  background: var(--readout);
+  color: var(--on-readout);
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+#root {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 clamp(var(--s4), 4vw, var(--s12));
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s6) 0;
+}
+
+.name {
+  font-weight: 700;
+  font-size: var(--h2);
+}
+
+main {
+  padding: var(--s8) 0 var(--s16);
+}
+
+footer {
+  padding: var(--s6) 0;
+  color: var(--text-muted);
+  font-size: var(--small);
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--h1);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--h2);
+  line-height: 1.2;
+}
+
+p {
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+}
+
+form,
+section,
+.narrow {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+}
+
+.narrow {
+  max-width: 40rem;
+}
+
+.split,
+.home {
+  display: grid;
+  gap: var(--s12) clamp(var(--s8), 6vw, 6rem);
+}
+
+@media (min-width: 56rem) {
+  .split {
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .home {
+    grid-template-columns: 1fr 1fr;
+  }
+  .money {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Forms */
+.field {
+  display: grid;
+  gap: var(--s2);
+}
+
+label {
+  font-weight: 700;
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+input.mono {
+  font-family: var(--mono);
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+input[aria-invalid] {
+  border: 2px solid var(--danger);
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--small);
+}
+
+.problem {
+  color: var(--danger);
+  font-weight: 700;
+  font-size: var(--small);
+}
+
+.done:empty {
+  display: none;
+}
+
+button {
+  justify-self: start;
+  min-height: 3rem;
+  padding: var(--s2) var(--s6);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+button:hover {
+  border-color: var(--text);
+}
+
+button:active {
+  background: var(--bg);
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button.primary:hover,
+button.primary:active {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.pair {
+  display: grid;
+  gap: var(--s4);
+}
+
+@media (min-width: 30rem) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The numbers that decide what happens next, shown like an instrument. */
+.readout {
+  padding: 0.1em 0.4em;
+  border-radius: 3px;
+  background: var(--readout);
+  color: var(--on-readout);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figure {
+  font-size: var(--figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.own-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.own-address button {
+  min-height: 2.75rem;
+  padding: var(--s1) var(--s4);
+}
+
+.queue ul {
+  display: grid;
+  gap: var(--s3);
+  padding: 0;
+  list-style: none;
+}
+
+.queue li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.queue .amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.frozen-note {
+  max-width: 40rem;
+}
+
+/* Backup cards: always black on white, on screen and on paper. */
+.cards-page {
+  display: grid;
+  gap: var(--s12);
+}
+
+.cards {
+  display: grid;
+  gap: var(--s6);
+}
+
+@media (min-width: 56rem) {
+  .cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.card {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+  padding: var(--s6);
+  border: 2px solid #10222e;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #10222e;
+}
+
+.card header {
+  display: grid;
+  gap: var(--s2);
+}
+
+.card dl {
+  display: grid;
+  gap: var(--s1);
+}
+
+.card dt {
+  font-weight: 700;
+}
+
+.card dd + dt {
+  margin-top: var(--s3);
+}
+
+.qr {
+  width: 100%;
+  max-width: 15rem;
+  /* Lines the code itself up with the text, not its white margin. */
+  margin-left: -1.25rem;
+  height: auto;
+  background: #ffffff;
+  fill: #000000;
+}
+
+.code {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 3.25rem);
+  gap: var(--s1) var(--s2);
+  font: 700 1.125rem / 1.5 var(--mono);
+}
+
+.address {
+  font: 400 var(--small) / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.keep {
+  font-size: var(--small);
+}
+
+@media print {
+  @page {
+    margin: 15mm;
+  }
+  .top,
+  footer,
+  .screen-only {
+    display: none !important;
+  }
+  body {
+    background: #ffffff;
+  }
+  #root,
+  main,
+  .cards-page,
+  .cards {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  /* One card to a sheet, because they must be kept apart. */
+  .card {
+    max-width: 120mm;
+    break-inside: avoid;
+  }
+  .card + .card {
+    break-before: page;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -57,25 +57,59 @@ cargo test -p rook-tests        # faster: contracts run natively, no wasm needed
 ./scripts/smoke-testnet.sh      # freeze, take over and beat a thief on testnet
 ```
 
-## Wallet
+## Wallet and panic page
 
-`web` is a wallet that makes the keys in the browser, prints the two backup
-cards, pays, and shows the queue. It reads `deployments/testnet.env`.
+`web` has two pages. `/` is the wallet: it makes the keys, prints the two
+backup cards, pays, and shows the queue. `/panic/` opens on any phone with no
+login: scan a backup card to freeze the account and move it to a new key. Both
+read `deployments/testnet.env`.
+
+```sh
+(cd relayer && npm install && npm start)    # pays the fees, on port 8787
+(cd web && npm install && npm run dev)      # the pages, at http://localhost:5173
+```
 
 ```sh
 cd web
-npm install
-npm run dev                     # the wallet, at http://localhost:5173
-npm test                        # signers and order bytes against the Rust ones
+npm test                        # signers against the Rust ones, and encryption
 npm run test:testnet            # pay, queue, cancel, freeze and take over, live
 ```
 
+- **The spending key** is stored encrypted with a password (scrypt, then
+  AES-256-GCM). It is only readable in memory, while the wallet is unlocked.
+- **A card** holds the account address and a 32-byte seed, as a QR code and as
+  56 typed characters with a checksum. The wallet never stores these seeds.
+- **Freezing doesn't wait for a password.** Until one is chosen, the new keys
+  are encrypted with a key that the browser holds and scripts can't read out.
+- **The panic page signs once.** It saves the signed order before sending it,
+  and trying again resends that copy.
+- The camera needs HTTPS, except on `localhost`.
 - `src/core` has the signers and transactions, with no interface code in it.
-- A card holds the account address and a 32-byte seed, as a QR code and as 56
-  typed characters with a checksum. Seeds are never stored in the browser.
-- The spending key is stored in the browser **unencrypted**. That is only
-  acceptable on testnet.
 - `test/fixture.json` comes from `cargo run -p rook-tests --example sign fixture`.
+
+## Relayer
+
+`relayer` pays the network fee, so a takeover works from a phone with no
+lumens. It has no power over any account: it can delay a call or refuse it, but
+not change it. If it is down, the pages send directly with a fee key funded by
+friendbot. Mainnet has no friendbot, so there you would need a second relayer.
+
+It only pays for Rook calls: creating an account, sending the token, queueing
+and cancelling, takeovers, two-key orders, and the test faucet. It never signs
+an authorization itself. Each visitor gets 30 payments and 30 takeover calls a
+minute, counted apart, and one fee account is always kept free for takeovers.
+
+| Setting | What it does |
+| --- | --- |
+| `RELAYER_SECRET` | Makes the fee keys. The first run writes one to `relayer/.env` |
+| `RELAYER_CHANNELS` | Number of fee accounts, 5 by default |
+| `TRUST_PROXY=1` | Reads the visitor's address from the last `X-Forwarded-For` entry |
+| `PORT`, `RPC_URL` | 8787 and Stellar's public testnet server by default |
+| `VITE_RELAYER_URL` | Set when building `web`, if the relayer is on another host |
+
+```sh
+cd relayer && npm test          # what it allows, refuses and limits
+```
 
 ## Costs
 

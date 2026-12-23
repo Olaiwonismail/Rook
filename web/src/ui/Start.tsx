@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { parseAmount } from "../core/money";
 import { draftWallet, type Draft } from "../core/wallet";
-import { Choice, Field, Problem, useAction } from "./parts";
+import { MIN_PASSWORD } from "../core/vault";
+import { Choice, Field, PasswordField, Problem, shorten, useAction } from "./parts";
 
 const WAITS: [number, string][] = [
   [60, "1 minute, for trying it out"],
@@ -11,22 +12,33 @@ const WAITS: [number, string][] = [
   [604_800, "7 days"],
 ];
 
-export function Start({ onDraft }: { onDraft: (draft: Draft) => void }) {
+export function Start({
+  onDraft,
+  accounts,
+  onOpen,
+}: {
+  onDraft: (draft: Draft) => void;
+  /** Accounts already on this device. */
+  accounts: string[];
+  onOpen: (account: string) => void;
+}) {
   const [limit, setLimit] = useState("100");
   const [queueDelay, setQueueDelay] = useState(172_800);
   const [takeoverDelay, setTakeoverDelay] = useState(86_400);
-  const [touched, setTouched] = useState(false);
+  const [password, setPassword] = useState("");
+  const [touched, setTouched] = useState({ limit: false, password: false });
   const { busy, error, run } = useAction();
 
   const dailyLimit = parseAmount(limit);
-  const limitError = touched && dailyLimit === null ? "Type an amount, such as 100." : null;
+  const short = password.length < MIN_PASSWORD;
+  const limitError = touched.limit && dailyLimit === null ? "Type an amount, such as 100." : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setTouched(true);
-    if (dailyLimit === null) return;
+    setTouched({ limit: true, password: true });
+    if (dailyLimit === null || short) return;
     void run("draft", async () =>
-      onDraft(await draftWallet({ dailyLimit, queueDelay, takeoverDelay })),
+      onDraft(await draftWallet({ dailyLimit, queueDelay, takeoverDelay, password })),
     );
   }
 
@@ -42,6 +54,16 @@ export function Start({ onDraft }: { onDraft: (draft: Draft) => void }) {
           The thief can’t cancel that, because stopping a card takes two keys and they only have
           one.
         </p>
+        {accounts.length > 0 && (
+          <div className="narrow">
+            <h2>Already on this device</h2>
+            {accounts.map((account) => (
+              <button key={account} onClick={() => onOpen(account)}>
+                Open <code>{shorten(account)}</code>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
       <form onSubmit={submit} noValidate>
         <h2>Choose your limits</h2>
@@ -53,7 +75,7 @@ export function Start({ onDraft }: { onDraft: (draft: Draft) => void }) {
           autoComplete="off"
           value={limit}
           onChange={(e) => setLimit(e.target.value)}
-          onBlur={() => setTouched(true)}
+          onBlur={() => setTouched((t) => ({ ...t, limit: true }))}
         />
         <Choice
           label="Wait before bigger payments"
@@ -68,6 +90,15 @@ export function Start({ onDraft }: { onDraft: (draft: Draft) => void }) {
           value={takeoverDelay}
           onChange={setTakeoverDelay}
           options={WAITS}
+        />
+        <PasswordField
+          isNew
+          label="Password for this device"
+          hint={`You’ll type it to spend. Use at least ${MIN_PASSWORD} characters. If you forget it, a backup card gets you back in.`}
+          error={touched.password && short ? `Use at least ${MIN_PASSWORD} characters.` : null}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          onBlur={() => password && setTouched((t) => ({ ...t, password: true }))}
         />
         <Problem>{error}</Problem>
         <button className="primary" disabled={busy !== null}>

@@ -30,7 +30,9 @@ export function Creating({ wallet, onDone }: { wallet: Wallet; onDone: () => voi
       {error ? (
         <>
           <Problem>{error}</Problem>
-          <p>Your keys are saved here and your cards are still right. Nothing needs printing again.</p>
+          <p>
+            Your keys are saved here and your cards are still right. Nothing needs printing again.
+          </p>
           <button className="primary" onClick={() => void create()}>
             Try again
           </button>

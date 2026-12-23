@@ -1,11 +1,25 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { equal } from "../core/bytes";
+import { toHex } from "../core/bytes";
 import { contracts } from "../core/config";
 import { formatAmount, parseAmount } from "../core/money";
 import * as rook from "../core/rook";
-import type { Wallet } from "../core/wallet";
-import { duration, Field, messageOf, Problem, shorten, useAction } from "./parts";
+import type { SpendingKey } from "../core/spending";
+import { savedTakeovers } from "../core/takeover";
+import { unlockSpendingKey, type Wallet } from "../core/wallet";
+import {
+  cardName,
+  duration,
+  Field,
+  messageOf,
+  PasswordField,
+  Problem,
+  shorten,
+  useAction,
+  useCountdown,
+  useFrozenLook,
+  when,
+} from "./parts";
 
 const REFRESH_MS = 10_000;
 
@@ -25,28 +39,25 @@ async function look(account: string): Promise<View> {
   return { state, balance, left: daily > spent ? daily - spent : 0n };
 }
 
-function useNow() {
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
-const when = (seconds: bigint) =>
-  new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(
-    Number(seconds) * 1000,
-  );
-
-/** The network's clock runs a few seconds behind this device. */
-const CLOCK_SLACK = 6;
-
-export function Home({ wallet, onForget }: { wallet: Wallet; onForget: () => void }) {
+export function Home({
+  wallet,
+  spendingKey,
+  onKey,
+  accounts,
+  onSwitch,
+  onForget,
+}: {
+  wallet: Wallet;
+  /** Null while it is locked. */
+  spendingKey: SpendingKey | null;
+  onKey: (key: SpendingKey | null) => void;
+  accounts: string[];
+  onSwitch: (account: string | null) => void;
+  onForget: () => void;
+}) {
   const { account } = wallet;
   const [view, setView] = useState<View | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
-  const now = useNow();
 
   const refresh = useCallback(async () => {
     try {
@@ -64,10 +75,7 @@ export function Home({ wallet, onForget }: { wallet: Wallet; onForget: () => voi
   }, [refresh]);
 
   const frozen = view?.state.status[0] === "Frozen";
-  useEffect(() => {
-    document.documentElement.classList.toggle("frozen", frozen);
-    return () => document.documentElement.classList.remove("frozen");
-  }, [frozen]);
+  useFrozenLook(frozen);
 
   if (!view) {
     return offline ? (
@@ -83,7 +91,7 @@ export function Home({ wallet, onForget }: { wallet: Wallet; onForget: () => voi
     );
   }
 
-  const inCharge = equal(new Uint8Array(view.state.keys.spend.key), wallet.key.hash);
+  const inCharge = toHex(new Uint8Array(view.state.keys.spend.key)) === wallet.keyHash;
   return (
     <div className="home">
       <section className="money" aria-label="Your money">
@@ -101,11 +109,21 @@ export function Home({ wallet, onForget }: { wallet: Wallet; onForget: () => voi
       </section>
 
       {view.state.status[0] === "Frozen" ? (
-        <Frozen wallet={wallet} takeover={view.state.status[1]} now={now} refresh={refresh} />
+        <Frozen wallet={wallet} takeover={view.state.status[1]} refresh={refresh} />
       ) : inCharge ? (
         <>
-          <Send wallet={wallet} view={view} refresh={refresh} />
-          <Queue wallet={wallet} view={view} now={now} refresh={refresh} />
+          {spendingKey ? (
+            <Send
+              wallet={wallet}
+              spendingKey={spendingKey}
+              view={view}
+              refresh={refresh}
+              onLock={() => onKey(null)}
+            />
+          ) : (
+            <Unlock wallet={wallet} onKey={onKey} />
+          )}
+          <Queue wallet={wallet} spendingKey={spendingKey} view={view} refresh={refresh} />
         </>
       ) : (
         <section>
@@ -116,7 +134,59 @@ export function Home({ wallet, onForget }: { wallet: Wallet; onForget: () => voi
           <button onClick={onForget}>Open a new account here</button>
         </section>
       )}
+      <Accounts current={wallet.account} accounts={accounts} onSwitch={onSwitch} />
     </div>
+  );
+}
+
+function Accounts({
+  current,
+  accounts,
+  onSwitch,
+}: {
+  current: string;
+  accounts: string[];
+  onSwitch: (account: string | null) => void;
+}) {
+  const others = accounts.filter((account) => account !== current);
+  return (
+    <section>
+      <h2>Other accounts</h2>
+      <div className="actions">
+        {others.map((account) => (
+          <button key={account} onClick={() => onSwitch(account)}>
+            Open <code>{shorten(account)}</code>
+          </button>
+        ))}
+        <button onClick={() => onSwitch(null)}>Add an account</button>
+      </div>
+    </section>
+  );
+}
+
+function Unlock({ wallet, onKey }: { wallet: Wallet; onKey: (key: SpendingKey) => void }) {
+  const [password, setPassword] = useState("");
+  const { busy, error, run } = useAction();
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (password) void run("unlock", async () => onKey(await unlockSpendingKey(wallet, password)));
+  }
+  return (
+    <form className="send" onSubmit={submit} noValidate>
+      <h2>Unlock to send</h2>
+      <PasswordField
+        label="Password"
+        error={error}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <button className="primary" disabled={busy !== null}>
+        {busy ? "Unlocking…" : "Unlock"}
+      </button>
+      <p className="hint">
+        Forgotten it? <a href="/panic/">Use a backup card</a> to move the account to a new key.
+      </p>
+    </form>
   );
 }
 
@@ -141,7 +211,19 @@ function Address({ account }: { account: string }) {
   );
 }
 
-function Send({ wallet, view, refresh }: { wallet: Wallet; view: View; refresh: () => Promise<void> }) {
+function Send({
+  wallet,
+  spendingKey,
+  view,
+  refresh,
+  onLock,
+}: {
+  wallet: Wallet;
+  spendingKey: SpendingKey;
+  view: View;
+  refresh: () => Promise<void>;
+  onLock: () => void;
+}) {
   const [to, setTo] = useState("");
   const [typed, setTyped] = useState("");
   const [touched, setTouched] = useState({ to: false, amount: false });
@@ -173,9 +255,9 @@ function Send({ wallet, view, refresh }: { wallet: Wallet; view: View; refresh: 
     void run(waits ? "queue" : "pay", async () => {
       const what = `${formatAmount(amount)} USDC to ${shorten(address)}`;
       if (waits) {
-        await rook.queuePayment(wallet.payer, wallet.account, wallet.key, address, amount);
+        await rook.queuePayment(wallet.account, spendingKey, address, amount);
       } else {
-        await rook.pay(wallet.payer, wallet.account, wallet.key, address, amount);
+        await rook.pay(wallet.account, spendingKey, address, amount);
       }
       await refresh();
       setDone(waits ? `Added ${what} to the queue.` : `Paid ${what}.`);
@@ -219,9 +301,14 @@ function Send({ wallet, view, refresh }: { wallet: Wallet; view: View; refresh: 
         }
       />
       <Problem>{error}</Problem>
-      <button className="primary" disabled={busy !== null}>
-        {label}
-      </button>
+      <div className="actions">
+        <button className="primary" disabled={busy !== null}>
+          {label}
+        </button>
+        <button type="button" className="quiet" disabled={busy !== null} onClick={onLock}>
+          Lock
+        </button>
+      </div>
       <p role="status" className="done">
         {done}
       </p>
@@ -231,16 +318,17 @@ function Send({ wallet, view, refresh }: { wallet: Wallet; view: View; refresh: 
 
 function Queue({
   wallet,
+  spendingKey,
   view,
-  now,
   refresh,
 }: {
   wallet: Wallet;
+  spendingKey: SpendingKey | null;
   view: View;
-  now: number;
   refresh: () => Promise<void>;
 }) {
   const { busy, error, run } = useAction();
+  const secondsTo = useCountdown();
   const { queue } = view.state;
   return (
     <section className="queue">
@@ -249,10 +337,13 @@ function Queue({
         <p>Nothing is waiting. Payments over your limit show up here first.</p>
       ) : (
         <>
-          <p>If you see a payment you didn’t make, use a backup card now to drop them all.</p>
+          <p>
+            If you see a payment you didn’t make, <a href="/panic/">use a backup card</a> now to
+            drop them all.{!spendingKey && " Unlock to cancel just one."}
+          </p>
           <ul>
             {queue.map((payment) => {
-              const left = Number(payment.ready_at) + CLOCK_SLACK - now;
+              const left = secondsTo(payment.ready_at);
               const name = `${formatAmount(payment.amount)} USDC to ${shorten(payment.to)}`;
               return (
                 <li key={payment.id}>
@@ -275,7 +366,7 @@ function Queue({
                         aria-label={`Send ${name}`}
                         onClick={() =>
                           void run(`send ${payment.id}`, async () => {
-                            await rook.sendQueued(wallet.payer, wallet.account, payment);
+                            await rook.sendQueued(wallet.account, payment);
                             await refresh();
                           })
                         }
@@ -283,23 +374,20 @@ function Queue({
                         {busy === `send ${payment.id}` ? "Sending…" : "Send"}
                       </button>
                     )}
-                    <button
-                      disabled={busy !== null}
-                      aria-label={`Cancel ${name}`}
-                      onClick={() =>
-                        void run(`cancel ${payment.id}`, async () => {
-                          await rook.cancelPayment(
-                            wallet.payer,
-                            wallet.account,
-                            wallet.key,
-                            payment.id,
-                          );
-                          await refresh();
-                        })
-                      }
-                    >
-                      {busy === `cancel ${payment.id}` ? "Cancelling…" : "Cancel"}
-                    </button>
+                    {spendingKey && (
+                      <button
+                        disabled={busy !== null}
+                        aria-label={`Cancel ${name}`}
+                        onClick={() =>
+                          void run(`cancel ${payment.id}`, async () => {
+                            await rook.cancelPayment(wallet.account, spendingKey, payment.id);
+                            await refresh();
+                          })
+                        }
+                      >
+                        {busy === `cancel ${payment.id}` ? "Cancelling…" : "Cancel"}
+                      </button>
+                    )}
                   </div>
                 </li>
               );
@@ -315,23 +403,29 @@ function Queue({
 function Frozen({
   wallet,
   takeover,
-  now,
   refresh,
 }: {
   wallet: Wallet;
   takeover: rook.Takeover;
-  now: number;
   refresh: () => Promise<void>;
 }) {
   const { busy, error, run } = useAction();
-  const left = Number(takeover.ready_at) + CLOCK_SLACK - now;
+  const left = useCountdown()(takeover.ready_at);
+  const startedHere = savedTakeovers().some(
+    (saved) => saved.spendHash === toHex(new Uint8Array(takeover.spend.key)),
+  );
   return (
     <section className="frozen-note">
       <h2>This account is frozen</h2>
       <p>
-        Someone used backup card {takeover.slot === 0 ? "A" : "B"}. Nothing can be paid, and the
-        waiting payments were dropped.
+        Backup card {cardName(takeover.slot)} was used. Nothing can be paid, and the waiting
+        payments were dropped.
       </p>
+      {startedHere && (
+        <a className="button" href="/panic/">
+          Continue your takeover
+        </a>
+      )}
       {left > 0 ? (
         <p>
           The new key takes over in <strong className="readout">{duration(left)}</strong>, on{" "}
@@ -342,11 +436,10 @@ function Frozen({
           <p>The wait is over, so the new key can take charge.</p>
           <Problem>{error}</Problem>
           <button
-            className="primary"
             disabled={busy !== null}
             onClick={() =>
               void run("finish", async () => {
-                await rook.finishTakeover(wallet.payer, wallet.account);
+                await rook.finishTakeover(wallet.account);
                 await refresh();
               })
             }

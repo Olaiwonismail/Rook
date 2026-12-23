@@ -88,6 +88,21 @@ body {
   padding: var(--s6) 0;
 }
 
+.top nav {
+  margin-left: auto;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+.top nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 .name {
   font-weight: 700;
   font-size: var(--h2);
@@ -159,7 +174,8 @@ section,
   .home {
     grid-template-columns: 1fr 1fr;
   }
-  .money {
+  .money,
+  .frozen-note {
     grid-column: 1 / -1;
   }
 }
@@ -186,6 +202,72 @@ select {
   font: inherit;
 }
 
+.password {
+  display: grid;
+  gap: var(--s1);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 2.75rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+textarea {
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 var(--body) / 1.5 var(--mono);
+  resize: vertical;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 3rem;
+  padding: var(--s2) var(--s6);
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+
+a.button:hover {
+  background: var(--accent-hover);
+}
+
+.scanner {
+  width: 100%;
+  max-width: 28rem;
+  aspect-ratio: 4 / 3;
+  border-radius: 4px;
+  background: #10222e;
+  object-fit: cover;
+}
+
+.steps {
+  display: grid;
+  gap: var(--s12);
+}
+
 input.mono {
   font-family: var(--mono);
 }
@@ -195,6 +277,7 @@ input.mono {
   opacity: 1;
 }
 
+textarea[aria-invalid],
 input[aria-invalid] {
   border: 2px solid var(--danger);
 }

@@ -7,6 +7,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 
+// Not every host adds the slash that people leave off the printed address.
+if (location.pathname === "/panic") location.replace("/panic/");
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

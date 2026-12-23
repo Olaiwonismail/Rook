@@ -1,5 +1,5 @@
 import { encode } from "uqr";
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 
 /** What browsers say when a request never got through. */
 const OFFLINE = /failed to fetch|networkerror|load failed|network error/i;
@@ -130,3 +130,52 @@ export function duration(seconds: number): string {
 }
 
 export const shorten = (address: string) => `${address.slice(0, 6)}…${address.slice(-6)}`;
+
+export const CARD_NAMES = ["A", "B"] as const;
+export const cardName = (slot: number) => CARD_NAMES[slot] ?? "?";
+
+/** The network's clock runs a few seconds behind this device. */
+const CLOCK_SLACK = 6;
+
+/** Seconds until a moment on the network's clock, counted down every second. */
+export function useCountdown(): (moment: bigint) => number {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (moment) => Number(moment) + CLOCK_SLACK - now;
+}
+
+export const when = (seconds: bigint) =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(
+    Number(seconds) * 1000,
+  );
+
+/** Turns the whole page cold and dark while an account is frozen. */
+export function useFrozenLook(frozen: boolean) {
+  useEffect(() => {
+    document.documentElement.classList.toggle("frozen", frozen);
+    return () => document.documentElement.classList.remove("frozen");
+  }, [frozen]);
+}
+
+export function PasswordField(props: FieldProps & { isNew?: boolean }) {
+  const { isNew, ...field } = props;
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="password">
+      <Field
+        {...field}
+        type={shown ? "text" : "password"}
+        autoComplete={isNew ? "new-password" : "current-password"}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <label className="check">
+        <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+        Show password
+      </label>
+    </div>
+  );
+}

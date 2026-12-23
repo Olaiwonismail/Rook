@@ -10,6 +10,7 @@ import { mlDsa } from "./orders";
 import { otsKey, otsPublicKey } from "./ots";
 import * as rook from "./rook";
 import { spendingKey } from "./spending";
+import { claimCard } from "./used-cards";
 import { deviceKey, seal, unseal, type Sealed } from "./vault";
 import { lockSpendingKey, saveWallet, type Wallet } from "./wallet";
 
@@ -61,6 +62,7 @@ export async function prepareTakeover(card: Card, slot: number): Promise<SavedTa
   // From here to `save` nothing waits, so two clicks can't sign two messages.
   const existing = load()[backup];
   if (existing) return existing;
+  claimCard(backup);
   const order = {
     account: card.account,
     slot,

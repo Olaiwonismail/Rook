@@ -62,7 +62,7 @@ export async function unlock(password: string, locked: Locked, label: string) {
   }
 }
 
-const done = <T,>(request: IDBRequest<T>) =>
+const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -72,8 +72,17 @@ const done = <T,>(request: IDBRequest<T>) =>
  * A key this browser holds but no script can read out. It protects a new
  * spending key in the minute between freezing an account and choosing a
  * password, so freezing never has to wait for one.
+ *
+ * Some private windows can't store keys. Freezing must still work there, so the
+ * key then lasts only until the page closes.
  */
-export async function deviceKey(): Promise<CryptoKey> {
+let temporaryKey: Promise<CryptoKey> | undefined;
+export const deviceKey = () => storedKey().catch(() => (temporaryKey ??= newKey()));
+
+const newKey = () =>
+  crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+
+async function storedKey(): Promise<CryptoKey> {
   const open = indexedDB.open("rook", 1);
   open.onupgradeneeded = () => open.result.createObjectStore("keys");
   const db = await done(open);
@@ -81,13 +90,12 @@ export async function deviceKey(): Promise<CryptoKey> {
     const keys = (mode: IDBTransactionMode) => db.transaction("keys", mode).objectStore("keys");
     const saved = await done<CryptoKey | undefined>(keys("readonly").get("device"));
     if (saved) return saved;
-    const made = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-      "encrypt",
-      "decrypt",
-    ]);
+    const made = await newKey();
     // `add` fails if another tab got there first, and then its key is used.
     await done(keys("readwrite").add(made, "device")).catch(() => undefined);
-    return await done<CryptoKey>(keys("readonly").get("device"));
+    const kept = await done<CryptoKey | undefined>(keys("readonly").get("device"));
+    if (!kept) throw new Error("This browser can’t keep keys.");
+    return kept;
   } finally {
     db.close();
   }
